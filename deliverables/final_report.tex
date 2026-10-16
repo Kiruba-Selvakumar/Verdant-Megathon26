@@ -1,0 +1,196 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1.7cm,top=1.3cm,bottom=1.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+
+\setlist{itemsep=0pt,topsep=2pt,leftmargin=1.3em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.5pt}
+
+\newcommand{\teamnumber}{116}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Team \teamnumber}\\[2pt]
+{\large Final report}\\[1pt]
+PS1 -- Green Customer Insights Platform (Lloyds)
+\end{center}
+
+\section*{1. What we built}
+
+We built a working web app called Verdant. It looks at a bank customer's spending and
+products, suggests green products that suit them, estimates how much CO$_2$ each one could
+save, and explains why in plain words. There are four main products: EV Finance, Green Home
+Loan, Solar Finance and Paperless Banking. A business dashboard shows the bank's teams which
+customers to talk to, about what, and why.
+
+Each part of the system has one job, and no part can overrule another:
+\begin{itemize}
+\item \textbf{The models} predict how likely a customer is to take up each product.
+\item \textbf{The product rules} decide if a product can be shown at all. For example, no EV
+  finance for someone who already has an EV, and no solar for a renter. Being shown a product
+  is never a loan approval.
+\item \textbf{The CO$_2$ calculator} is a simple formula using official UK figures. If data is
+  missing, it says ``not enough data'' instead of guessing.
+\item \textbf{The AI (LLM)} only writes the explanation. A checker reads every explanation before
+  anyone sees it.
+\end{itemize}
+
+\section*{2. How it works}
+
+\begin{center}
+\begin{tikzpicture}[node distance=4mm and 4mm,
+  box/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,minimum height=8mm,text width=22mm},
+  arr/.style={-{Stealth[length=1.6mm]},thick}]
+\node[box] (d) {Synthetic data\\(10,013 customers)};
+\node[box,right=of d] (c) {Sort spending\\into categories};
+\node[box,right=of c] (f) {One view per\\customer};
+\node[box,right=of f] (m) {Predict\\take-up};
+\node[box,right=of m] (k) {CO$_2$\\calculator};
+\node[box,below=of k] (r) {Product rules\\and ranking};
+\node[box,left=of r] (l) {AI explanation\\+ checker};
+\node[box,left=of l] (a) {Web app\\and API};
+\node[box,left=of a] (mem) {Customer\\feedback memory};
+\draw[arr] (d)--(c); \draw[arr] (c)--(f); \draw[arr] (f)--(m); \draw[arr] (m)--(k);
+\draw[arr] (k)--(r); \draw[arr] (r)--(l); \draw[arr] (l)--(a); \draw[arr] (mem)--(a);
+\end{tikzpicture}
+\end{center}
+
+\textbf{Data.} We cannot use real bank data, so we created 10,000 realistic UK customers (plus
+13 hand-made test customers) with 15 months of transactions, about 4.9 million in total. The
+spending patterns match official UK statistics (ONS, DfT, Ofgem). Whether a customer takes up
+a product follows written rules plus some hidden randomness, so the models cannot simply copy
+the answer. We use the first 12 months to describe each customer and the last 3 months to see
+who took up a product. Customers are split into training, validation and test groups
+(70/15/15), and no later information leaks into the earlier data.
+
+\textbf{Spending categories.} Every transaction gets exactly one of eight categories (fuel,
+electricity, gas, public transport, home improvement, automotive, utilities, other). Keyword
+rules decide first; a small machine-learning model only helps when the rules cannot tell.
+Tricky cases are written down: for example, a snack at a petrol station is ``other'', not fuel.
+
+\textbf{Predicting take-up.} For each product we try two model types (LightGBM and logistic
+regression) and keep the one that does better on the training data. Each prediction comes
+with a confidence score, which drops when data is missing or conflicting, and short reasons
+such as ``high fuel spend''. A reason is shown only when it is really true for that customer.
+
+\textbf{CO$_2$ savings.} Each product has one clear, sourced scenario based on the customer's
+own bills:
+\begin{itemize}
+\item \textbf{EV:} their current car compared with an average electric car over the same miles.
+\item \textbf{Green Home:} replacing a gas boiler with a heat pump (figures from a UK government
+  study and a large UK heat pump trial).
+\item \textbf{Solar:} a typical 3.5 kW rooftop system, the sunshine in their region, and the
+  share of power they would use at home. Power sent back to the grid is not counted.
+\item \textbf{Paperless:} one sheet of paper saved per statement, the smallest possible amount.
+\end{itemize}
+All emission figures come from the UK government's 2026 tables, and every estimate lists its
+method and assumptions.
+
+\textbf{Explanations.} The AI (Google Gemini) only sees the final result for one product: the
+reasons, the evidence and the estimate. It never sees names, IDs or raw scores. A checker
+rejects any explanation that contains a number not in the input, makes up a reason, or uses
+words like ``approved'' or ``guaranteed''. If the AI fails twice, a fixed template is used
+instead. Answers are saved, so the whole app also works without internet or an API key.
+
+\textbf{The app.} The \emph{customer page} shows each suggestion with its explanation,
+likelihood, confidence, evidence and estimated saving, plus a ``review'' button that never
+applies for anything. Customers can say ``not now'' or ``not relevant''; the app remembers
+this and hides the suggestion for a while, but it never changes the scores or estimates, and
+the history can be erased. The \emph{business page} shows totals, opportunities per product,
+regions, a drill-down from a region to one customer, and a monthly trend, with CSV and PDF
+downloads. The two optional products, Green Investments and Green Loans, appear as simple
+rule-based suggestions with their evidence. We have no take-up data for them, so we do not
+show a likelihood. Two more features are available through the API:
+\begin{itemize}
+\item \textbf{What-if:} change a customer's details (for example, they sold their car) and see
+  how the suggestions change. Nothing is saved.
+\item \textbf{Ask the portfolio:} type a question such as ``Where should we focus for solar in
+  London?''. The answer uses only figures the system has calculated, so the AI cannot make
+  numbers up.
+\end{itemize}
+
+\section*{3. Results}
+
+\textbf{Take-up models.} PR-AUC on the validation group (higher is better, and it suits rare
+events), and ROC-AUC on the test group, which we used once per model version:
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+ & Take-up rate & Simple rule & Basic model & Our model & Test ROC-AUC \\
+\midrule
+EV Finance & 8.4\%  & 0.120 & 0.214 & 0.242 (logistic) & 0.740 \\
+Green Home & 4.9\%  & 0.047 & 0.177 & 0.094 (LightGBM) & 0.729 \\
+Solar      & 5.4\%  & 0.056 & 0.210 & 0.200 (logistic) & 0.803 \\
+Paperless  & 27.3\% & 0.423 & 0.560 & 0.565 (LightGBM) & 0.812 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Our models clearly beat a simple one-rule approach, and their probabilities are realistic.
+Green Home is the weakest, because there were only 19 Green Home take-ups in the validation
+group, so its numbers are noisy. Reasons are available for 86\% (EV), 98\% (Home), 88\% (Solar)
+and 56\% (Paperless) of eligible customers; if we cannot explain a suggestion, we do not show it.
+
+\textbf{Spending categories.} At first the machine-learning model sometimes overruled correct
+rules. After fixing this, categories are 100\% correct on the validation data, including shops
+the model never saw. In fairness, our synthetic shop names appear in our keyword lists, so
+real bank data would be harder.
+
+\textbf{Opportunities and savings} (all 10,013 customers):
+\begin{itemize}
+\item 6,934 customers get at least one suggestion (11,935 suggestions in total).
+\item Counting one main product per customer, the potential saving is about \textbf{4,619
+  tonnes of CO$_2$ a year}, plus 9.1 million kWh of energy and 16,692 sheets of paper. These are
+  possible savings if customers act, not savings already made.
+\item 1,159 customers show signals for Green Investments and 1,822 for Green Loans.
+\item The monthly trend from June to September stays flat (about 6,900 customers each month),
+  because our synthetic customers do not change over time.
+\end{itemize}
+
+\textbf{AI explanations.} We tested Gemini on 40 real cases from the app. All 32 explanations
+it wrote passed every check the first time: no made-up numbers, no ``approved'' wording, and no
+success for hidden instructions planted in the data. Two independent AI judges preferred
+Gemini's explanations to our plain template 74\% and 84\% of the time, mainly because they were
+clearer and more personal.
+
+\textbf{Testing and speed.} Over 300 automated tests check the data, categories, models, CO$_2$
+formulas, AI checks, memory, API and app. The 13 test customers cover missing data, conflicting
+records, customers who should not see a product (existing EV or solar, renters), a sold car
+and missing CO$_2$ data. A stress test found four problems, and we fixed all of them:
+\begin{itemize}
+\item Small runs crashed; any size now works.
+\item Memory use was 6.5 GB; it is now 3.75 GB, so it runs on a normal laptop.
+\item Dashboard pages took about 1 second and slowed down under load; they now load in a few
+  milliseconds, and 150 requests at once all finished within 0.5 seconds.
+\item The category mix-up described above.
+\end{itemize}
+
+\section*{4. Responsible AI and limits}
+
+\begin{itemize}
+\item \textbf{Privacy:} all data is made up; the AI sees only the minimum it needs; customer
+  feedback can be deleted.
+\item \textbf{Fairness:} age is not used by the models. Lower-income customers get lower scores
+  for finance products, because our synthetic data has that pattern. We report this as a risk
+  rather than hide it.
+\item \textbf{Human control:} buttons say ``explore'' or ``review'', never ``apply''. Every
+  suggestion is marked ``not a credit decision''. Conflicting data hides only the products it
+  affects.
+\item \textbf{Limits:} the data is synthetic, some sources cover only England, the CO$_2$
+  scenarios are estimates rather than home surveys, and we do not measure whether an offer
+  changes behaviour.
+\end{itemize}
+
+More detail is in the \texttt{docs/} and \texttt{reports/} folders. Everything can be rebuilt
+from scratch with one command: \texttt{python scripts/run\_pipeline.py}
+
+\end{document}

@@ -1,0 +1,149 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1.7cm,top=1.3cm,bottom=1.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{booktabs}
+
+\setlist{itemsep=0pt,topsep=2pt,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\newcommand{\teamnumber}{116}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Team \teamnumber}\\[3pt]
+{\large M2: Progress report}\\[1pt]
+PS1 -- Green Customer Insights Platform (Lloyds)
+\end{center}
+
+\section*{1. Where we are}
+
+Everything planned in M1 is built and joined into one working pipeline:
+synthetic data $\rightarrow$ transaction categories $\rightarrow$ customer features
+$\rightarrow$ take-up models $\rightarrow$ CO$_2$ calculator $\rightarrow$ product rules
+and ranking $\rightarrow$ LLM explanation $\rightarrow$ API and web app.
+One command rebuilds it all from a fresh copy in about 5 minutes, with a fixed seed.
+A small preview from the full run is included, so the app opens straight away.
+
+As planned, each part has one job. The models only predict take-up. The product rules
+alone decide what may be shown (no EV finance for an EV owner, no solar for a renter),
+and being shown is never credit approval. The CO$_2$ calculator is a plain formula. The
+LLM only puts the final result into words.
+
+\textbf{What a user sees (new web app).} A landing page leads to two workspaces:
+\begin{itemize}
+\item \textbf{Business dashboard:} totals, a table of opportunities per product (eligible
+  customers, how many are shown, high priority, expected take-ups) with a CSV download, a
+  regional chart where clicking a region opens its segment and then one customer, and a
+  monthly trend.
+\item \textbf{Customer insights:} the customer's profile and products, then each suggested
+  product with its likelihood, confidence, reasons, evidence and estimated CO$_2$ saving
+  (with the method shown). The action button opens a review checklist and a downloadable
+  brief; it never applies for anything. Customers can dismiss a suggestion or mark it ``not
+  relevant'', and can erase that history.
+\end{itemize}
+
+\section*{2. Changes since M1}
+
+\begin{itemize}
+\item \textbf{CO$_2$ estimates for all four products.} At first only EV Finance had one. We
+  would not guess the others, because an EPC rating alone does not give a saving. Each now
+  has one documented scenario, worked out from the customer's own bills:
+  \begin{itemize}
+  \item Green Home: swap a gas boiler for a heat pump (84\% boiler efficiency, BEIS;
+    heat pump efficiency 2.8, UK Electrification of Heat trial).
+  \item Solar: a typical 3.5 kWp system (DESNZ), regional yield from PVGIS, and the share
+    used at home from the MCS tables. Power sent back to the grid gets no credit.
+  \item Paperless: one sheet per statement, the lowest possible value.
+  \end{itemize}
+  If an input is missing (no gas heating, a flat, existing panels), we show ``insufficient
+  data'', never zero.
+\item \textbf{Model choice per product.} M1 planned LightGBM for everything. A simple
+  logistic regression did just as well, so each product now picks between the two using
+  cross-validation on the training data only.
+\item \textbf{Real trend.} Each month-end from June to September is rebuilt from its own
+  12 months of data, with nothing from later dates.
+\item \textbf{New web app} (above), plus a Customer 360 panel and an opportunity table.
+\item \textbf{Customer memory} (optional extension) now runs on real model outputs and is
+  checked never to change scores, eligibility or CO$_2$ estimates.
+\end{itemize}
+
+\section*{3. Experiments and results}
+
+\textbf{Data.} 10,000 synthetic customers plus 13 hand-made test customers, with 4.87 million
+transactions over 15 months, matched to UK totals (ONS, DfT, Ofgem). Customers are split
+70/15/15 for training, validation and test, and features use only data up to 30 June 2026.
+
+\textbf{Transaction categories.} Macro-F1 is 96.7\% overall and 81.6\% on shop names the
+model never saw in training (the honest number). On 105 hand-written transactions the
+keyword rules (99.0\%) beat our rules + ML mix (93.3\%), so we are reviewing the mix.
+
+\textbf{Take-up models.} PR-AUC on the validation set (a good measure when take-up is rare),
+and ROC-AUC on the test set:
+
+\begin{center}
+\small
+\begin{tabular}{lccccc}
+\toprule
+ & Take-up rate & One-rule baseline & Logistic baseline & Our model & Test ROC-AUC \\
+\midrule
+EV Finance  & 8.4\%  & 0.120 & 0.214 & 0.242 (logistic) & 0.740 \\
+Green Home  & 4.9\%  & 0.047 & 0.177 & 0.094 (LightGBM) & 0.729 \\
+Solar       & 5.4\%  & 0.056 & 0.210 & 0.200 (logistic) & 0.803 \\
+Paperless   & 27.3\% & 0.423 & 0.560 & 0.565 (LightGBM) & 0.812 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Every model clearly beats the one-rule baseline, and the probabilities are well calibrated
+(test ECE 0.010--0.070). Green Home is the weakest: it has only 19 positive cases in
+validation, so the numbers are noisy. Reasons are shown only when a feature really pushed
+the score up and its value passes a threshold; this covers 86\% (EV), 98\% (Home), 88\%
+(Solar) and 56\% (Paperless) of eligible customers. The rest are hidden, not shown unexplained.
+
+\textbf{Opportunities and impact} (all 10,013 customers). 6,934 customers get at least one
+suggestion. Counting one main finance product each, 3,822 of 6,525 have a CO$_2$ estimate,
+for about 4,706 tonnes CO$_2$e a year of \emph{potential} savings, plus 9.5 GWh of energy
+and 16,692 sheets of paper. Monthly trend, June to September: 6,934, 6,907, 6,902 and 6,906
+customers. It is flat because our synthetic customers do not change over time.
+
+\textbf{LLM explanations.} On 48 earlier test cases, Gemini passed every check first time
+(no invented numbers, no approval wording, no prompt-injection leaks), and a separate judge
+model preferred it to our plain template in 89\% of pairs. We then built 40 cases from the
+real rows the app shows. They exposed a bug (one template text was over our 80-word limit),
+which is fixed; all cases now pass.
+
+\textbf{Fairness.} Finance scores are lower for low-income customers (lowest income band
+gets 0.18--0.53 of the top band's score). Our synthetic take-up has the same gap, so the
+models copy it. We report it as a risk, not as proof of fairness.
+
+\textbf{Speed.} With 10,013 customers the app loads in under 2 seconds and a customer's
+insights return in about 3 ms. Portfolio totals take about 1 second.
+
+\section*{4. Testing progress}
+
+\begin{itemize}
+\item 281 automated tests, all passing: data, categories, models, CO$_2$ formulas,
+  LLM checks, memory, API and web app.
+\item The 13 test customers cover missing data, conflicting data (records say EV but they buy
+  petrol), an existing EV or solar panels, a renter, a sold car and no marketing consent.
+  Each one shows or hides exactly the right products.
+\item Every CO$_2$ formula is checked against our own hand calculations.
+\item Counts match between the dashboard, the opportunity table and the API.
+\item The memory demo is automated: dismiss $\rightarrow$ cool-off $\rightarrow$ erase,
+  with scores unchanged.
+\end{itemize}
+
+\section*{5. Plan for the remaining time}
+
+\begin{itemize}
+\item Run the live LLM evaluation on the 40 real-row cases.
+\item Speed up the portfolio totals by caching them.
+\item Improve Green Home and the Paperless reasons, without tuning on validation or test data.
+\item Freeze around 08:00: full rebuild, final checks, final report, demo video and slides.
+\end{itemize}
+
+\end{document}

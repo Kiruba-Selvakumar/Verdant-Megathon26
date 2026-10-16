@@ -1,0 +1,9 @@
+[project]
+name = "green-customer-insights"
+version = "0.1.0"
+description = "Megathon X PS1 (Lloyds): Green Customer Insights Platform"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

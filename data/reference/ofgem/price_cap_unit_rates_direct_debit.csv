@@ -1,0 +1,5 @@
+period_start,period_end,fuel,unit_rate_p_per_kwh,standing_charge_p_per_day,payment_method,coverage,source_url,retrieved_on,note
+2026-07-01,2026-09-30,electricity,26.11,57.19,direct_debit,GB average,https://www.ofgem.gov.uk/information-consumers/energy-advice-households/get-energy-price-cap-standing-charges-and-unit-rates-region,2026-10-10,
+2026-07-01,2026-09-30,gas,7.33,29.04,direct_debit,GB average (incl. 5% VAT),https://www.ofgem.gov.uk/information-consumers/energy-advice-households/get-energy-price-cap-standing-charges-and-unit-rates-region,2026-10-10,
+2026-10-01,2026-12-31,electricity,26.32,54.83,direct_debit,GB average,https://www.ofgem.gov.uk/information-consumers/energy-advice-households/get-energy-price-cap-standing-charges-and-unit-rates-region,2026-10-10,No VAT on electricity 2026-10-01 to 2027-03-31
+2026-10-01,2026-12-31,gas,7.97,29.68,direct_debit,GB average (incl. 5% VAT),https://www.ofgem.gov.uk/information-consumers/energy-advice-households/get-energy-price-cap-standing-charges-and-unit-rates-region,2026-10-10,

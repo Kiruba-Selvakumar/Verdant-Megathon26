@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+logs/
+data/processed/demo_bundle.json
+
+# Generated data: rebuilt by the seeded pipeline (docs/decisions.md D13).
+# data/sample, data/reference, data/llm_cache, models and outputs ARE committed.
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/memory/
+data/reference/large/
+megathon.zip
+
+data/mock/
+models/mock_*
+outputs/test_runs.log
+
+# Regenerable explanation audit; retain the source cache and concise evaluation reports.
+outputs/llm_explanations.jsonl

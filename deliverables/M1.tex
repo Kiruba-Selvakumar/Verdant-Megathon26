@@ -1,0 +1,123 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2cm,top=1.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+
+\setlist{itemsep=1pt,topsep=3pt,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+\newcommand{\teamnumber}{116}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Team \teamnumber}\\[4pt]
+{\large M1: Approach}\\[2pt]
+PS1 -- Green Customer Insights Platform (Lloyds)
+\end{center}
+
+\section*{1. Problem and our understanding}
+
+Banks can see a lot about a customer's lifestyle from their transactions: how much
+they spend on fuel, gas and electricity, whether they own a home or a car, and whether
+they still get paper statements. The task is to use this to suggest green products
+that actually fit the customer. There are four required products: EV Finance, Green Home
+Loan, Solar Finance and Paperless Banking. For each suggestion we also need to estimate the
+CO$_2$ saving and explain the suggestion in simple words, both to the customer and to the
+bank's relationship team.
+
+The main point we took from the brief is that each part of the system should do one job:
+
+\begin{itemize}
+\item The \textbf{ML model} only predicts how likely a customer is to take up a product.
+\item The \textbf{carbon calculation} is a plain formula using published UK emission factors. No ML is involved.
+\item \textbf{Product rules} decide whether a product can be shown at all. For example, an EV owner should not be offered EV finance, and a renter should not be offered solar.
+\item The \textbf{LLM} only writes the explanation. It does not predict, calculate or decide anything.
+\end{itemize}
+
+We cannot use real banking data, so we generate our own synthetic data.
+
+\section*{2. Idea}
+
+We generate a realistic set of about 10,000 synthetic UK customers with 15 months of
+transactions. We then:
+\begin{enumerate}
+\item sort every transaction into one of eight categories (fuel, electricity, gas,
+  public transport, home improvement, automotive, utilities, other),
+\item train one model per product to predict take-up, with a confidence score and short
+  reason codes such as \texttt{HIGH\_FUEL\_SPEND},
+\item calculate the estimated CO$_2$ saving for each product,
+\item apply the product rules, then rank what is left, and
+\item use an LLM to write a short message for each suggestion that ends with a clear action,
+  such as ``Explore EV options''.
+\end{enumerate}
+Everything is shown in a web app with a customer view and a business dashboard.
+As an extra feature, the app remembers how a customer responded to past suggestions
+(for example, if they dismissed one) and uses this to reorder later suggestions.
+
+\section*{3. Architecture}
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=6mm and 5mm,
+  box/.style={draw,rounded corners=2pt,align=center,font=\small,
+              minimum height=10mm,text width=25mm},
+  arr/.style={-{Stealth[length=2mm]},thick}]
+\node[box] (d) {Synthetic data};
+\node[box,right=of d] (f) {Customer features};
+\node[box,right=of f] (c) {Transaction categories};
+\node[box,right=of c] (m) {Take-up models};
+\node[box,below=of m] (k) {CO$_2$ calculator};
+\node[box,left=of k] (r) {Product rules and ranking};
+\node[box,left=of r] (l) {LLM\\explanation};
+\node[box,left=of l] (a) {API and\\web app};
+\draw[arr] (d)--(f); \draw[arr] (f)--(c); \draw[arr] (c)--(m);
+\draw[arr] (m)--(k); \draw[arr] (k)--(r); \draw[arr] (r)--(l); \draw[arr] (l)--(a);
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+\item \textbf{Data:} customer, product, transaction and app-usage tables. Spending patterns
+  are based on public UK statistics (ONS, DfT, Ofgem). Take-up labels follow written
+  rules based on customer behaviour, not random values. We split customers into
+  train, validation and test sets (70/15/15), so no customer appears in two sets.
+\item \textbf{Categories:} a simple keyword rules version and an ML text classifier on the
+  merchant name. We write down the edge cases, e.g.\ a snack bought at a petrol station is
+  ``other'', not ``fuel''.
+\item \textbf{Models:} LightGBM, one per product, with calibrated probabilities. Reason codes
+  come from the features that pushed the score up the most.
+\item \textbf{CO$_2$:} UK government (DESNZ) emission factors, with the source and
+  assumptions shown for every number. If there is not enough data, we show
+  ``insufficient data'' instead of guessing.
+\item \textbf{LLM:} it receives only the final result for one suggestion, with no personal
+  details. A checker makes sure the text does not contain new numbers or phrases like
+  ``you are approved''. If the text fails the check, we use a fixed template instead.
+\item \textbf{App:} FastAPI backend and Streamlit frontend.
+\end{itemize}
+
+\section*{4. How we will test it}
+
+\begin{itemize}
+\item \textbf{Models:} ROC-AUC, PR-AUC and calibration on the validation set, compared with two
+  simple baselines (a single spending threshold and logistic regression). The test set is
+  used only once, at the end.
+\item \textbf{Categories:} F1 score against the rules-only version.
+\item \textbf{CO$_2$ calculator:} unit tests that compare each formula with values we
+  calculated by hand.
+\item \textbf{Special cases:} a set of test customers with missing data, conflicting data,
+  an existing EV or solar panels, a renter, a customer who sold their car, and too
+  little data to estimate impact. For each one we check that the right products are
+  shown or hidden.
+\item \textbf{LLM:} about 100 test cases. We check that every number in the text comes from
+  the input, that the reasons are mentioned and that no banned phrases appear. We also
+  score readability and compare the LLM text with the plain template.
+\item \textbf{Fairness:} compare suggestion rates across regions, age groups and income bands.
+\item \textbf{End to end:} the whole pipeline runs from a fresh copy of the repository with one
+  command, and gives the same results every time.
+\end{itemize}
+
+\end{document}
